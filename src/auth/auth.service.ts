@@ -1,0 +1,120 @@
+import { Injectable, UnauthorizedException, NotFoundException , BadRequestException} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { UsersService } from '../user/user.service';
+import * as bcrypt from 'bcrypt';
+import { RegisterDto } from './dto/register.dto';
+import { LoginDto } from './dto/login.dto';
+import { UpdateUserDto } from './dto/update.dto';
+import { PrismaService } from '../../prisma/prisma.service';
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly jwtService: JwtService,
+    private readonly prisma: PrismaService,
+    
+  ) {}
+
+  
+
+  // Connexion
+  async login(data: LoginDto) {
+    const user = await this.usersService.findByEmail(data.email);
+    const isPasswordValid = user && await bcrypt.compare(data.password, user.password);
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Identifiants invalides');
+    }
+
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      companyId: user.companyId, 
+    };
+
+    return {
+      access_token: this.jwtService.sign(payload),
+      user,
+    };
+  }
+
+  async register(data: RegisterDto) {
+    if (!data.acceptedTerms) {
+      throw new BadRequestException('Les conditions doivent être acceptées.');
+    }
+
+    // Vérifier si l’utilisateur existe déjà
+    const existingUser = await this.usersService.findByEmail(data.email);
+    if (existingUser) {
+      throw new BadRequestException('Email déjà utilisé.');
+    }
+
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+
+    // Créer l’entreprise avec l’utilisateur admin attaché
+    const company = await this.prisma.company.create({
+      data: {
+        name: data.companyName,
+        email: data.companyEmail,
+        address: data.companyAddress,
+        phone: data.companyPhone,
+        users: {
+          create: {
+            email: data.email,
+            name: data.name,
+            password: hashedPassword,
+            role: 'admin',
+          },
+        },
+      },
+      include: {
+        users: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            role: true,
+            companyId: true, 
+          },
+        },
+      },
+    });
+
+    const user = company.users[0];
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      companyId: user.companyId, 
+    };
+
+    return {
+      access_token: this.jwtService.sign(payload),
+      user,
+    };
+  }
+
+
+
+  // Mise à jour des infos utilisateur
+  async updateUser(userId: string, data: UpdateUserDto) {
+    const user = await this.usersService.findById(userId);
+    if (!user) {
+      throw new NotFoundException('Utilisateur introuvable');
+    }
+
+    if (data.password) {
+      data.password = await bcrypt.hash(data.password, 10);
+    }
+
+    return this.usersService.updateUser(userId, data);
+  }
+
+  // auth.service.ts
+  async getProfile(userId: string) {
+    return this.usersService.findById(userId);
+  }
+
+}

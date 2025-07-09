@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql" 
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id            String         @id @default(uuid())
+  name          String
+  address       String?
+  phone         String?
+  email         String?
+  users         User[]
+  products      Product[]
+  sales         Sale[]
+  subscriptions Subscription[] // Ajouté pour la relation Subscription
+  // acceptedTerms Boolean?
+  createdAt     DateTime       @default(now())
+}
+
+model User {
+  id         String   @id @default(uuid())
+  name       String
+  email      String   @unique
+  password   String
+  role       String   // 'admin' ou 'user'
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model Product {
+  id         String   @id @default(uuid())
+  name       String
+  price      Float
+  stock      Int
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  saleItems  SaleItem[] // Ajouté pour la relation SaleItem
+  createdAt  DateTime @default(now())
+}
+
+model Sale {
+  id         String   @id @default(uuid())
+  total      Float
+  products   SaleItem[]
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  createdAt  DateTime @default(now())
+}
+
+model SaleItem {
+  id        String  @id @default(uuid())
+  saleId    String
+  productId String
+  quantity  Int
+  price     Float
+
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+
+
+model Subscription {
+  id         String   @id @default(uuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  type       String   // free, monthly, yearly
+  startDate  DateTime
+  endDate    DateTime
+  isActive   Boolean  @default(true)
+}
+
+

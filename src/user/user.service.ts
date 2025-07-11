@@ -55,19 +55,27 @@ export class UsersService {
   }
 
 
-  // Trouver un utilisateur par ID
   async findById(id: string) {
-    return this.prisma.user.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        role: true,
-        companyId: true, 
+  return this.prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      companyId: true,
+      company: {
+        select: {
+          id: true,
+          name: true,
+          address: true,
+        },
       },
-    });
-  }
+    },
+  });
+}
+
+
 
 
   // Mettre à jour un utilisateur

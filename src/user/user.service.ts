@@ -76,8 +76,6 @@ export class UsersService {
 }
 
 
-
-
   // Mettre à jour un utilisateur
   async updateUser(id: string, data: Partial<{ email: string; name: string; password: string }>) {
     const user = await this.prisma.user.findUnique({ where: { id } });

@@ -1,10 +1,22 @@
 // src/sale/sale.controller.ts
+
 import {
-  Controller, Get, Post, Param, Body, UseGuards, Req, UsePipes, ValidationPipe ,BadRequestException
+  Controller,
+  Get,
+  Post,
+  Param,
+  Body,
+  UseGuards,
+  Req,
+  UsePipes,
+  ValidationPipe,
+  BadRequestException,
+  NotFoundException,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SaleService } from './sale.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
+import { Request } from 'express';
 
 @UsePipes(new ValidationPipe({ whitelist: true }))
 @UseGuards(AuthGuard('jwt'))
@@ -12,25 +24,61 @@ import { CreateSaleDto } from './dto/create-sale.dto';
 export class SaleController {
   constructor(private readonly saleService: SaleService) {}
 
+  /**
+   * Créer une nouvelle vente
+   */
   @Post()
-    async create(@Req() req, @Body() data: CreateSaleDto) {
+  async create(@Req() req: Request, @Body() data: CreateSaleDto) {
+    const user = req.user as any;
+    const companyId = user.companyId;
+
     if (!data.products || data.products.length === 0) {
-        throw new BadRequestException('Aucun produit fourni pour la vente.');
+      throw new BadRequestException('Aucun produit fourni pour la vente.');
     }
 
-  const companyId = req.user.companyId;
-  return this.saleService.create(companyId, data);
-}
+    return this.saleService.create(companyId, data);
+  }
 
-
+  /**
+   * Récupérer toutes les ventes de l'entreprise
+   */
   @Get()
-  async findAll(@Req() req) {
-    const companyId = req.user.companyId;
+  async findAll(@Req() req: Request) {
+    const user = req.user as any;
+    const companyId = user.companyId;
     return this.saleService.findAll(companyId);
   }
 
+
+  /**
+   * Obtenir le total des ventes du jour
+   */
+  @Get('today-total')
+  async getTodayTotal(@Req() req: Request) {
+    const user = req.user as any;
+
+    if (!user || !user.companyId) {
+      throw new BadRequestException('companyId manquant dans le token JWT.');
+    }
+
+    return this.saleService.getTodayTotal(user.companyId);
+  }
+
+
+  /**
+   * Récupérer une vente précise (appartient à l’entreprise)
+   */
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.saleService.findOne(id);
+  async findOne(@Param('id') id: string, @Req() req: Request) {
+    const user = req.user as any;
+    const companyId = user.companyId;
+
+    const sale = await this.saleService.findOne(id, companyId);
+
+    if (!sale) {
+      throw new NotFoundException('Vente non trouvée.');
+    }
+
+    return sale;
   }
 }

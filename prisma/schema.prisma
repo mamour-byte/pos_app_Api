@@ -37,6 +37,7 @@ model Product {
   name       String
   price      Float
   stock      Int
+   isActive   Boolean  @default(true)
   companyId  String
   company    Company  @relation(fields: [companyId], references: [id])
   saleItems  SaleItem[] // Ajouté pour la relation SaleItem

@@ -83,10 +83,6 @@ export class SaleService {
     const start = startOfDay(zonedDate);
     const end = endOfDay(zonedDate);
 
-    this.logger.log(
-      `🕒 Date filtrée entre : ${start.toISOString()} et ${end.toISOString()}`,
-    );
-
     const { _sum, _count } = await this.prisma.sale.aggregate({
       where: {
         companyId,

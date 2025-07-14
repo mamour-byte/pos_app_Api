@@ -6,6 +6,7 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { UpdateUserDto } from './dto/update.dto';
 import { PrismaService } from '../../prisma/prisma.service';
+import { EmailService } from '../email/email.service';
 
 @Injectable()
 export class AuthService {
@@ -13,6 +14,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
+    private readonly emailService: EmailService
     
   ) {}
 
@@ -83,6 +85,9 @@ export class AuthService {
     });
 
     const user = company.users[0];
+
+    // ✉️ Envoie du mail de bienvenue
+    // await this.emailService.sendWelcomeEmail(user.email, user.name);
 
     const payload = {
       sub: user.id,

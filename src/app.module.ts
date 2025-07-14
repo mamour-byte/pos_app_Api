@@ -5,6 +5,7 @@ import { CompanyModule } from './company/company.module';
 import { PrismaModule } from '../prisma/prisma.module'; 
 import { ProductModule } from './product/product.module'; 
 import { SaleModule } from './sale/sale.module'; 
+import { EmailModule } from './email/email.module';
 
 @Module({
   imports: [
@@ -13,8 +14,8 @@ import { SaleModule } from './sale/sale.module';
     CompanyModule,
     PrismaModule,
     ProductModule,
-    SaleModule
-
+    SaleModule,
+    EmailModule
   ],
   controllers: [],
   providers: [],

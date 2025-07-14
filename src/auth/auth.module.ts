@@ -7,12 +7,14 @@ import { JwtStrategy } from './jwt.strategy';
 import { UserModule } from '../user/user.module';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UsersService } from '../user/user.service';
+import { EmailModule } from '../email/email.module'; 
 
 
 @Module({
   imports: [
     UserModule,
     PassportModule,
+    EmailModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET,
       signOptions: { expiresIn: '7d' },

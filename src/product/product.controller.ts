@@ -53,9 +53,11 @@ export class ProductController {
     return this.productService.update(id, data, companyId);
   }
 
-  @Delete(':id')
-  async remove(@Req() req, @Param('id') id: string) {
-    const companyId = req.user.companyId;
-    return this.productService.remove(id, companyId);
-  }
+  @Patch(':id/archive')
+    async archive(@Req() req, @Param('id') id: string) {
+      const companyId = req.user.companyId;
+      return this.productService.archive(id, companyId);
+    }
+
+
 }

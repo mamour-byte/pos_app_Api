@@ -42,10 +42,21 @@ export class ProductController {
     return this.productService.findAll(companyId);
   }
 
+  @Get('top-products')
+  async getTopSellingProducts(@Req() req) {
+    return this.productService.getTopSellingProducts(req.user.companyId);
+  }
+  @Get('count')
+  async getProductCount(@Req() req) {
+    return { total: await this.productService.getProductCount(req.user.companyId) };
+  }
+
+
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.productService.findOne(id);
   }
+
 
   @Patch(':id')
   async update(@Req() req, @Param('id') id: string, @Body() data: UpdateProductDto) {

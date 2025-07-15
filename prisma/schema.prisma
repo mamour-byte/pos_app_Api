@@ -30,6 +30,8 @@ model User {
   companyId  String
   company    Company  @relation(fields: [companyId], references: [id])
   createdAt  DateTime @default(now())
+
+  Subscription Subscription[]
 }
 
 model Product {
@@ -64,16 +66,58 @@ model SaleItem {
   product   Product @relation(fields: [productId], references: [id])
 }
 
-
-
 model Subscription {
-  id         String   @id @default(uuid())
-  companyId  String
-  company    Company  @relation(fields: [companyId], references: [id])
-  type       String   // free, monthly, yearly
-  startDate  DateTime
-  endDate    DateTime
-  isActive   Boolean  @default(true)
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  plan            SubscriptionPlan
+  amount          Decimal   @db.Decimal(10, 2)
+  startDate       DateTime
+  endDate         DateTime
+  status          SubscriptionStatus
+  gracePeriodDays Int       @default(0)
+  payments        Payment[]
+
+  Company Company[]
+}
+
+enum SubscriptionPlan {
+  monthly
+  quarterly
+  yearly
+}
+
+enum SubscriptionStatus {
+  active
+  expired
+  suspended
+  cancelled
+}
+
+model Payment {
+  id                  String    @id @default(uuid())
+  subscriptionId      String
+  subscription        Subscription @relation(fields: [subscriptionId], references: [id])
+  paymentMethod       PaymentMethod
+  phoneNumber         String
+  amount              Decimal   @db.Decimal(10, 2)
+  status              PaymentStatus
+  transactionReference String? 
+  createdAt           DateTime  @default(now())
+}
+
+enum PaymentMethod {
+  wave
+  orange_money
+  free_money
+  cash
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  cancelled
 }
 
 

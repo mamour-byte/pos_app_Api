@@ -24,13 +24,6 @@ export class ProductService {
     });
   }
 
-  async findOne(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
-    });
-    if (!product) throw new NotFoundException('Produit non trouvé');
-    return product;
-  }
 
   // product.service.ts
     async update(id: string, data: UpdateProductDto, companyId: string) {
@@ -59,6 +52,61 @@ export class ProductService {
         data: { isActive: false },
       });
     }
+
+
+    async getTopSellingProducts(companyId: string) {
+      const result = await this.prisma.saleItem.groupBy({
+        by: ['productId'],
+        where: {
+          sale: {
+            companyId,
+          },
+        },
+        _sum: {
+          quantity: true,
+        },
+        orderBy: {
+          _sum: {
+            quantity: 'desc',
+          },
+        },
+        take: 7,
+      });
+
+      const productIds = result.map((r) => r.productId);
+
+      const products = await this.prisma.product.findMany({
+        where: {
+          id: {
+            in: productIds,
+          },
+        },
+      });
+
+      const enriched = result.map((r) => {
+        const product = products.find((p) => p.id === r.productId);
+        return {
+          name: product?.name ?? "Produit inconnu",
+          quantity: r._sum.quantity ?? 0,
+        };
+      });
+
+      return { topProducts: enriched };
+    }
+
+    async getProductCount(companyId: string) {
+      return this.prisma.product.count({
+        where: { companyId },
+      });
+    }
+
+    async findOne(id: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+    });
+    if (!product) throw new NotFoundException('Produit non trouvé');
+    return product;
+  }
 
 
 

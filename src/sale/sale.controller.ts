@@ -17,6 +17,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { SaleService } from './sale.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { Request } from 'express';
+import { SubscriptionGuard } from '../subscription/guards/subscription.guard';
 
 @UsePipes(new ValidationPipe({ whitelist: true }))
 @UseGuards(AuthGuard('jwt'))
@@ -27,6 +28,7 @@ export class SaleController {
   /**
    * Créer une nouvelle vente
    */
+  @UseGuards(SubscriptionGuard)
   @Post()
   async create(@Req() req: Request, @Body() data: CreateSaleDto) {
     const user = req.user as any;

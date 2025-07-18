@@ -6,6 +6,8 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { ProductModule } from './product/product.module'; 
 import { SaleModule } from './sale/sale.module'; 
 import { EmailModule } from './email/email.module';
+import { PaymentModule } from './payment/payment.module';
+import { SubscriptionModule } from './subscription/subscription.module';
 
 @Module({
   imports: [
@@ -15,9 +17,13 @@ import { EmailModule } from './email/email.module';
     PrismaModule,
     ProductModule,
     SaleModule,
-    EmailModule
+    EmailModule,
+    PaymentModule,
+    SubscriptionModule, // Uncomment if SubscriptionModule is needed
   ],
   controllers: [],
   providers: [],
 })
+
+
 export class AppModule {}

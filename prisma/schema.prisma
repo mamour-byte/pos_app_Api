@@ -27,10 +27,11 @@ model User {
   email      String   @unique
   password   String
   role       String   // 'admin' ou 'user'
-  companyId  String
-  company    Company  @relation(fields: [companyId], references: [id])
-  createdAt  DateTime @default(now())
-
+  companyId  String?
+  company     Company?      @relation(fields: [companyId], references: [id])
+  updated_at DateTime @updatedAt
+  created_at  DateTime @default(now())
+  remember_token String?
   Subscription Subscription[]
 }
 
@@ -39,7 +40,7 @@ model Product {
   name       String
   price      Float
   stock      Int
-   isActive   Boolean  @default(true)
+  isActive   Boolean  @default(true)
   companyId  String
   company    Company  @relation(fields: [companyId], references: [id])
   saleItems  SaleItem[] // Ajouté pour la relation SaleItem
@@ -70,6 +71,8 @@ model Subscription {
   id              String    @id @default(uuid())
   userId          String
   user            User      @relation(fields: [userId], references: [id])
+  companyId       String
+  company         Company   @relation(fields: [companyId], references: [id])
   plan            SubscriptionPlan
   amount          Decimal   @db.Decimal(10, 2)
   startDate       DateTime
@@ -77,8 +80,6 @@ model Subscription {
   status          SubscriptionStatus
   gracePeriodDays Int       @default(0)
   payments        Payment[]
-
-  Company Company[]
 }
 
 enum SubscriptionPlan {

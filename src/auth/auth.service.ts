@@ -7,6 +7,9 @@ import { LoginDto } from './dto/login.dto';
 import { UpdateUserDto } from './dto/update.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
+import { Decimal } from '@prisma/client/runtime/library';
+
+
 
 @Injectable()
 export class AuthService {
@@ -14,11 +17,22 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
-    private readonly emailService: EmailService
+    private readonly emailService: EmailService,
     
   ) {}
 
-  
+  getPlanAmount(plan: 'monthly' | 'quarterly' | 'yearly'): number {
+    switch (plan) {
+      case 'monthly':
+        return 500;
+      case 'quarterly':
+        return 1300;
+      case 'yearly':
+        return 5000;
+      default:
+        throw new Error('Type de plan non valide');
+    }
+  }
 
   // Connexion
   async login(data: LoginDto) {
@@ -67,7 +81,7 @@ export class AuthService {
             email: data.email,
             name: data.name,
             password: hashedPassword,
-            role: 'admin',
+            role: 'user',
           },
         },
       },
@@ -78,7 +92,7 @@ export class AuthService {
             email: true,
             name: true,
             role: true,
-            companyId: true, 
+            companyId: true,
           },
         },
       },
@@ -86,13 +100,31 @@ export class AuthService {
 
     const user = company.users[0];
 
+    // ✅ Création automatique d’une souscription gratuite d’essai
+    const now = new Date();
+    const trialEndDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 jours
+    const plan = 'monthly'; // Plan par défaut pour l’essai
+
+    await this.prisma.subscription.create({
+      data: {
+        userId: user.id,
+        companyId: user.companyId,
+        plan: plan,
+        amount: new Decimal(this.getPlanAmount(plan)),
+        status: 'active',
+        startDate: now,
+        endDate: trialEndDate,
+        gracePeriodDays: 3,
+      },
+    });
+
     // ✉️ Envoie du mail de bienvenue
     // await this.emailService.sendWelcomeEmail(user.email, user.name);
 
     const payload = {
       sub: user.id,
       email: user.email,
-      companyId: user.companyId, 
+      companyId: user.companyId,
     };
 
     return {

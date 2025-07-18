@@ -27,7 +27,7 @@ export class UsersService {
             email: data.email,
             name: data.name,
             password: hashedPassword,
-            role: 'admin',
+            role: 'user',
           },
         },
       },

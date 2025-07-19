@@ -69,7 +69,7 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(data.password, 10);
 
-    // Créer l’entreprise avec l’utilisateur admin attaché
+    // Créer l’entreprise avec l’utilisateur user attaché
     const company = await this.prisma.company.create({
       data: {
         name: data.companyName,

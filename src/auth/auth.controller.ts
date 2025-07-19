@@ -37,12 +37,14 @@ export class AuthController {
   @Patch('update')
   async updateProfile(@Req() req, @Body() data: UpdateUserDto) {
     try {
-      return await this.authService.updateUser(req.user.id, data);
+      const userId = req.user.userId; // 👈 corriger ici
+      return await this.authService.updateUser(userId, data);
     } catch (err) {
       console.error(err);
       throw new HttpException('Update failed', HttpStatus.BAD_REQUEST);
     }
   }
+
 
   @UseGuards(AuthGuard('jwt'))
   @Get('me')

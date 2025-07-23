@@ -19,7 +19,7 @@ import { SubscriptionModule } from './subscription/subscription.module';
     SaleModule,
     EmailModule,
     PaymentModule,
-    SubscriptionModule, // Uncomment if SubscriptionModule is needed
+    SubscriptionModule, 
   ],
   controllers: [],
   providers: [],

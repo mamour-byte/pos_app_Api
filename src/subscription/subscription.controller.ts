@@ -112,4 +112,9 @@ export class SubscriptionController {
   async checkAndExpireSubscriptions() {
     return this.subscriptionService.checkAndExpireSubscriptions();
   }
+
+  // @Post('check-expired')
+  // async triggerExpirationCheck() {
+  //   return this.subscriptionService.checkAndExpireSubscriptions();
+  // }
 }

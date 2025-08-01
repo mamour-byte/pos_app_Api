@@ -81,12 +81,22 @@ export class SubscriptionService {
       throw new BadRequestException('Utilisateur non trouvé');
     }
 
+    const now = new Date();
+
     const existingSub = await this.prisma.subscription.findFirst({
-      where: { userId, status: 'active' },
+      where: {
+        userId,
+        status: 'active',
+        endDate: {
+          gt: now, // ✅ toujours en cours
+        },
+      },
     });
+
     if (existingSub) {
       throw new BadRequestException('Un abonnement actif existe déjà.');
     }
+
 
     const companyId = user.companyId;
     const amount = this.getPlanAmount(plan);

@@ -119,7 +119,7 @@ export class AuthService {
     });
 
     // ✉️ Envoie du mail de bienvenue
-    // await this.emailService.sendWelcomeEmail(user.email, user.name);
+    await this.emailService.sendWelcomeEmail(user.email, user.name);
 
     const payload = {
       sub: user.id,

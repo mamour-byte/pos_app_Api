@@ -103,14 +103,18 @@ export class AuthService {
     // ✅ Création automatique d’une souscription gratuite d’essai
     const now = new Date();
     const trialEndDate = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000); // 7 jours
-    const plan = 'monthly'; // Plan par défaut pour l’essai
+    // We create a free 7-day trial for newly registered users.
+    // The database enum for plan doesn't include a dedicated 'trial' value,
+    // so we keep the existing plan value but store amount = 0 to indicate a free trial.
+    const plan = 'monthly'; // logical plan placeholder for the trial (amount is 0)
 
     await this.prisma.subscription.create({
       data: {
         userId: user.id,
         companyId: user.companyId,
         plan: plan,
-        amount: new Decimal(this.getPlanAmount(plan)),
+        // Store amount = 0 for the free trial
+        amount: new Decimal(0),
         status: 'active',
         startDate: now,
         endDate: trialEndDate,

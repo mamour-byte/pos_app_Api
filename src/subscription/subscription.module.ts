@@ -8,6 +8,6 @@ import { SubscriptionGuard } from './guards/subscription.guard';
   imports: [PaymentModule],
   controllers: [SubscriptionController],
   providers: [SubscriptionService , SubscriptionGuard],
-  exports: [SubscriptionService, SubscriptionGuard]
+  exports: [SubscriptionService, SubscriptionGuard],
 })
 export class SubscriptionModule {}

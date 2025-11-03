@@ -80,6 +80,10 @@ model Subscription {
   status          SubscriptionStatus
   gracePeriodDays Int       @default(0)
   payments        Payment[]
+
+  // Un utilisateur ne peut avoir qu'une seule souscription active ou suspendue à la fois
+  @@unique([userId, status], name: "unique_active_subscription", map: "subscription_user_active_unique")
+  @@index([companyId, status])
 }
 
 enum SubscriptionPlan {
@@ -119,6 +123,71 @@ enum PaymentStatus {
   completed
   failed
   cancelled
+}
+
+// Tables Laravel existantes dans la DB
+model migrations {
+  id        Int      @id @default(autoincrement())
+  migration String
+  batch     Int
+}
+
+model cache {
+  key        String   @id
+  value      String
+  expiration Int
+}
+
+model cache_locks {
+  key       String   @id
+  owner     String
+  expiration Int
+}
+
+model failed_jobs {
+  id         BigInt    @id @default(autoincrement())
+  uuid       String    @unique
+  connection String
+  queue      String
+  payload    String
+  exception  String
+  failed_at  DateTime  @default(now())
+}
+
+model jobs {
+  id           BigInt    @id @default(autoincrement())
+  queue        String
+  payload      String
+  attempts     Int
+  reserved_at  Int?
+  available_at Int
+  created_at   Int
+  
+  @@index([queue])
+}
+
+model job_batches {
+  id             String    @id
+  name           String
+  total_jobs     Int
+  pending_jobs   Int
+  failed_jobs    Int
+  failed_job_ids String
+  options        String?
+  cancelled_at   DateTime?
+  created_at     DateTime
+  finished_at    DateTime?
+}
+
+model sessions {
+  id            String   @id
+  user_id       String?
+  ip_address    String?
+  user_agent    String?
+  payload       String
+  last_activity Int
+
+  @@index([last_activity])
 }
 
 

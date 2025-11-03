@@ -2,25 +2,21 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  Logger,
 } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule'
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WaveService } from '../payment/wave.service';
-// import { OrangeMoneyService } from '../payment/orange-money.service';
 
 @Injectable()
 export class SubscriptionService {
+  private readonly logger = new Logger(SubscriptionService.name);
+
   constructor(
     private prisma: PrismaService,
-    private waveService: WaveService, // pour gestion paiement Wave
-    // private orangeMoneyService: OrangeMoneyService, // à activer si besoin
+    private waveService: WaveService,
   ) {}
 
-
-
-  /**
-   * Vérifie le statut de souscription d’un utilisateur
-   */
   async checkSubscriptionStatus(userId: string) {
     const subscription = await this.prisma.subscription.findFirst({
       where: {
@@ -64,9 +60,6 @@ export class SubscriptionService {
     };
   }
 
-  /**
-   * Crée ou renouvelle une souscription et initie un paiement
-   */
   async renewSubscription(
     userId: string,
     plan: 'monthly' | 'quarterly' | 'yearly',
@@ -82,55 +75,98 @@ export class SubscriptionService {
     }
 
     const now = new Date();
-
-    const existingSub = await this.prisma.subscription.findFirst({
+    const existingSubs = await this.prisma.subscription.findMany({
       where: {
         userId,
-        status: 'active',
-        endDate: {
-          gt: now, // ✅ toujours en cours
-        },
+        status: { in: ['active', 'suspended'] },
       },
+      orderBy: { endDate: 'desc' },
+      take: 1,
     });
 
-    if (existingSub) {
-      throw new BadRequestException('Un abonnement actif existe déjà.');
-    }
+    if (existingSubs.length > 0) {
+      const latestSub = existingSubs[0];
+      
+      const pendingPayment = await this.prisma.payment.findFirst({
+        where: {
+          subscriptionId: latestSub.id,
+          status: 'pending',
+        },
+      });
 
+      if (pendingPayment) {
+        throw new BadRequestException(
+          'Un paiement est déjà en cours de traitement pour votre abonnement.'
+        );
+      }
+
+      if (new Date(latestSub.endDate) > now) {
+        if (latestSub.status === 'active') {
+          throw new BadRequestException(
+            'Vous avez déjà un abonnement actif en cours.'
+          );
+        } else if (latestSub.status === 'suspended') {
+          throw new BadRequestException(
+            'Votre abonnement est actuellement suspendu. Veuillez contacter le support.'
+          );
+        }
+      }
+    }
 
     const companyId = user.companyId;
     const amount = this.getPlanAmount(plan);
     const startDate = new Date();
     const endDate = this.getEndDateFromPlan(plan, startDate);
-    const clientReference = `sub-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+    const clientReference = `sub_${Date.now()}_${userId}_${Math.random().toString(36).substr(2, 9)}`;
 
-    // Créer la souscription
-    const subscription = await this.prisma.subscription.create({
-      data: {
-        userId,
-        companyId,
-        plan,
-        amount,
-        startDate,
-        endDate,
-        status: 'active',
-        gracePeriodDays: 5,
-      },
-    });
+    let result;
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const activeCount = await tx.subscription.count({
+          where: {
+            userId,
+            status: { in: ['active', 'suspended'] },
+            endDate: { gt: now },
+          },
+        });
 
-    // Créer le paiement associé
-    const payment = await this.prisma.payment.create({
-      data: {
-        subscriptionId: subscription.id,
-        paymentMethod,
-        phoneNumber,
-        amount,
-        status: 'pending',
-        transactionReference: clientReference,
-      },
-    });
+        if (activeCount > 0) {
+          throw new Error('DUPLICATE_SUBSCRIPTION');
+        }
 
-    // Traitement selon méthode de paiement
+        const subscription = await tx.subscription.create({
+          data: {
+            userId,
+            companyId,
+            plan,
+            amount,
+            startDate,
+            endDate,
+            status: 'suspended',
+            gracePeriodDays: 5,
+          },
+        });
+
+        const payment = await tx.payment.create({
+          data: {
+            subscriptionId: subscription.id,
+            paymentMethod,
+            phoneNumber,
+            amount,
+            status: 'pending',
+            transactionReference: clientReference,
+          },
+        });
+
+        return { subscription, payment };
+      });
+    } catch (error) {
+      if (error.message === 'DUPLICATE_SUBSCRIPTION') {
+        throw new BadRequestException('Un abonnement actif existe déjà pour cet utilisateur.');
+      }
+      throw error;
+    }
+
     let paymentResult;
     switch (paymentMethod) {
       case 'wave':
@@ -141,19 +177,74 @@ export class SubscriptionService {
           clientReference,
         });
         break;
-      // case 'orange_money':
-      //   paymentResult = await this.orangeMoneyService.initiatePayment(phoneNumber, amount);
-      //   break;
       default:
         throw new BadRequestException('Méthode de paiement non supportée');
     }
 
-    return { subscription, payment, paymentResult };
+    return { ...result, paymentResult };
   }
 
-  /**
-   * Met à jour le statut d'une souscription
-   */
+  async handleWaveCallback(body: any) {
+    const waveResult = body?.result?.[0];
+
+    if (!waveResult) {
+      throw new BadRequestException('Données invalides');
+    }
+
+    const clientRef = waveResult.client_reference;
+    const paymentStatus = waveResult.payment_status;
+    const transactionId = waveResult.transaction_id;
+
+    const payment = await this.prisma.payment.findFirst({
+      where: { transactionReference: clientRef },
+      include: { subscription: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Paiement introuvable');
+    }
+
+    const newStatus = paymentStatus === 'succeeded' ? 'completed' : 'failed';
+
+    if (payment.status === 'completed' && newStatus === 'completed') {
+      return { received: true, status: 'already_completed' };
+    }
+
+    if (!payment.subscription) {
+      throw new BadRequestException('Souscription non trouvée pour ce paiement');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: newStatus,
+          transactionReference: transactionId,
+        },
+      });
+
+      if (newStatus === 'completed') {
+        const today = new Date();
+        const previousEnd = new Date(payment.subscription.endDate);
+
+        const duration = this.getPlanDuration(payment.subscription.plan);
+        const newStartDate = today > previousEnd ? today : previousEnd;
+        const newEndDate = this.addMonths(newStartDate, duration);
+
+        await tx.subscription.update({
+          where: { id: payment.subscription.id },
+          data: {
+            status: 'active',
+            startDate: newStartDate,
+            endDate: newEndDate,
+          },
+        });
+      }
+    });
+
+    return { received: true, status: newStatus };
+  }
+
   async updateSubscriptionStatus(
     subscriptionId: string,
     newStatus: 'active' | 'expired' | 'suspended' | 'cancelled',
@@ -164,9 +255,6 @@ export class SubscriptionService {
     });
   }
 
-  /**
-   * Retourne le montant selon le type de plan
-   */
   getPlanAmount(plan: 'monthly' | 'quarterly' | 'yearly'): number {
     switch (plan) {
       case 'monthly':
@@ -180,9 +268,6 @@ export class SubscriptionService {
     }
   }
 
-  /**
-   * Calcule la date de fin selon le type de plan
-   */
   private getEndDateFromPlan(plan: 'monthly' | 'quarterly' | 'yearly', startDate: Date = new Date()): Date {
     const endDate = new Date(startDate);
     switch (plan) {
@@ -214,65 +299,6 @@ export class SubscriptionService {
     }
   }
 
-
-  async handleWaveCallback(body: any) {
-    const waveResult = body?.result?.[0];
-
-    if (!waveResult) {
-      throw new BadRequestException('Données invalides');
-    }
-
-    const clientRef = waveResult.client_reference;
-    const paymentStatus = waveResult.payment_status;
-    const transactionId = waveResult.transaction_id;
-
-    const payment = await this.prisma.payment.findFirst({
-      where: { transactionReference: clientRef },
-      include: { subscription: true },
-    });
-
-    if (!payment) {
-      throw new NotFoundException('Paiement introuvable');
-    }
-
-    const newStatus = paymentStatus === 'succeeded' ? 'completed' : 'failed';
-
-    // ✅ 1. Mise à jour du statut du paiement
-    await this.prisma.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: newStatus,
-        transactionReference: transactionId,
-      },
-    });
-
-    // ✅ 2. Réactivation de l’abonnement si paiement réussi
-    if (newStatus === 'completed') {
-      const today = new Date();
-      const previousEnd = payment.subscription.endDate;
-
-      const duration = this.getPlanDuration(payment.subscription.plan);
-      const newStartDate = today > previousEnd ? today : previousEnd;
-      const newEndDate = new Date(newStartDate);
-      newEndDate.setMonth(newEndDate.getMonth() + duration);
-
-      await this.prisma.subscription.update({
-        where: { id: payment.subscriptionId },
-        data: {
-          status: 'active',
-          startDate: newStartDate,
-          endDate: newEndDate,
-        },
-      });
-    }
-
-    return { received: true, status: newStatus };
-  }
-
-
-  /**
-   * Suspendre une souscription
-   */
   async suspendSubscription(companyId: string) {
     return this.prisma.subscription.updateMany({
       where: { companyId, status: 'active' },
@@ -280,25 +306,17 @@ export class SubscriptionService {
     });
   }
 
-  /**
-   * Réactiver une souscription suspendue
-   */
   async reactivateSubscription(companyId: string) {
     return this.prisma.subscription.updateMany({
       where: {
         companyId,
         status: { in: ['suspended', 'expired'] },
-        endDate: { gte: new Date() }, // Toujours valide
+        endDate: { gte: new Date() },
       },
       data: { status: 'active' },
     });
   }
 
-
-
-  /**
-   * Récupérer l'historique des souscriptions d'un utilisateur
-   */
   async getSubscriptionHistory(userId: string) {
     return this.prisma.subscription.findMany({
       where: { userId },
@@ -306,10 +324,6 @@ export class SubscriptionService {
     });
   }
 
-
-  /**
-   * Récupérer les statistiques de souscription pour une entreprise
-   */
   async getSubscriptionStats(companyId: string) {
     const total = await this.prisma.subscription.count({
       where: { companyId },
@@ -336,25 +350,39 @@ export class SubscriptionService {
     };
   }
 
-  // 🔁 Tâche CRON qui s'exécute chaque jour à minuit & on verifie la subscription
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)
-    async checkAndExpireSubscriptions() {
-      const now = new Date();
+  async checkAndExpireSubscriptions() {
+    const now = new Date();
+    const activeSubs = await this.prisma.subscription.findMany({
+      where: { status: 'active' },
+      select: { id: true, endDate: true, gracePeriodDays: true },
+    });
 
-      const expiredSubs = await this.prisma.subscription.updateMany({
-        where: {
-          endDate: { lt: now },
-          status: 'active',
-        },
-        data: {
-          status: 'expired',
-        },
-      });
-
-      console.log(`[CRON] ${new Date().toISOString()}: ${expiredSubs.count} abonnements expirés.`);
+    const toExpireIds: string[] = [];
+    for (const s of activeSubs) {
+      const end = new Date(s.endDate);
+      const graceEnd = new Date(end.getTime() + (s.gracePeriodDays || 0) * 24 * 60 * 60 * 1000);
+      if (now > graceEnd) toExpireIds.push(s.id);
     }
 
+    let expiredCount = 0;
+    if (toExpireIds.length) {
+      const res = await this.prisma.subscription.updateMany({
+        where: { id: { in: toExpireIds } },
+        data: { status: 'expired' },
+      });
+      expiredCount = res.count;
+    }
 
+    this.logger.log(`[CRON] ${expiredCount} abonnements expirés.`);
+  }
 
-
+  private addMonths(date: Date, months: number): Date {
+    const d = new Date(date);
+    const day = d.getDate();
+    const target = new Date(d.getFullYear(), d.getMonth() + months, 1);
+    const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(day, lastDay));
+    return target;
+  }
 }

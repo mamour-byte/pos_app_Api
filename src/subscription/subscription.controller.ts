@@ -36,7 +36,6 @@ export class SubscriptionController {
     phoneNumber: string;
   }) {
     const { planType, paymentMethod, phoneNumber } = body;
-
     if (!planType || !paymentMethod || !phoneNumber) {
       throw new BadRequestException('planType, paymentMethod et phoneNumber sont requis');
     }
@@ -52,8 +51,12 @@ export class SubscriptionController {
       throw new BadRequestException('Méthode de paiement invalide');
     }
 
+    // Normaliser l'ID utilisateur (plusieurs conventions possibles dans le projet)
+    const userId = req.user?.id || req.user?.userId;
+    if (!userId) throw new BadRequestException('Utilisateur non authentifié correctement');
+
     return this.subscriptionService.renewSubscription(
-      req.user.userId,
+      userId,
       planType as PlanType,
       paymentMethod as PaymentMethod,
       phoneNumber

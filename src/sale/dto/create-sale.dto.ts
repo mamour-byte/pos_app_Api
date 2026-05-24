@@ -1,5 +1,11 @@
 // src/sale/dto/create-sale.dto.ts
-import { IsArray, ValidateNested, IsUUID, IsInt, IsNumber } from 'class-validator';
+import {
+  IsArray,
+  ValidateNested,
+  IsUUID,
+  IsInt,
+  IsNumber,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class SaleProductDto {

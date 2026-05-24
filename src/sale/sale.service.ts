@@ -3,8 +3,15 @@
 import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
-import { startOfDay, endOfDay ,startOfMonth, endOfMonth , startOfWeek , endOfWeek} from 'date-fns';
-import { toZonedTime  } from 'date-fns-tz';
+import {
+  startOfDay,
+  endOfDay,
+  startOfMonth,
+  endOfMonth,
+  startOfWeek,
+  endOfWeek,
+} from 'date-fns';
+import { toZonedTime } from 'date-fns-tz';
 import { Sale } from '@prisma/client';
 
 @Injectable()
@@ -102,99 +109,95 @@ export class SaleService {
     };
   }
 
+  async getMonthlyTotal(companyId: string): Promise<{
+    month: Date;
+    total: number;
+    count: number;
+  }> {
+    const timeZone = 'Africa/Dakar';
+    const now = new Date();
+    const zonedDate = toZonedTime(now, timeZone);
 
-    async getMonthlyTotal(companyId: string): Promise<{
-      month: Date;
-      total: number;
-      count: number;
-    }> {
-      const timeZone = 'Africa/Dakar';
-      const now = new Date();
-      const zonedDate = toZonedTime(now, timeZone);
+    const start = startOfMonth(zonedDate);
+    const end = endOfMonth(zonedDate);
 
-      const start = startOfMonth(zonedDate);
-      const end = endOfMonth(zonedDate);
-
-      const { _sum, _count } = await this.prisma.sale.aggregate({
-        where: {
-          companyId,
-          createdAt: {
-            gte: start,
-            lte: end,
-          },
+    const { _sum, _count } = await this.prisma.sale.aggregate({
+      where: {
+        companyId,
+        createdAt: {
+          gte: start,
+          lte: end,
         },
-        _sum: { total: true },
-        _count: true,
-      });
+      },
+      _sum: { total: true },
+      _count: true,
+    });
 
-      return {
-        month: zonedDate,
-        total: _sum.total ?? 0,
-        count: _count,
-      };
+    return {
+      month: zonedDate,
+      total: _sum.total ?? 0,
+      count: _count,
+    };
+  }
+
+  async getSalesByDayThisWeek(companyId: string) {
+    const timeZone = 'Africa/Dakar';
+    const now = new Date();
+    const zonedNow = toZonedTime(now, timeZone);
+
+    const start = toZonedTime(
+      startOfWeek(zonedNow, { weekStartsOn: 1 }),
+      timeZone,
+    ); // Lundi
+    const end = toZonedTime(endOfWeek(zonedNow, { weekStartsOn: 1 }), timeZone); // Dimanche
+
+    const sales = await this.prisma.sale.findMany({
+      where: {
+        companyId,
+        createdAt: {
+          gte: start,
+          lte: end,
+        },
+      },
+    });
+
+    const salesByDay = Array(7).fill(0); // Index 0 = Lundi, 6 = Dimanche
+
+    for (const sale of sales) {
+      const localDate = toZonedTime(sale.createdAt, timeZone);
+      const day = localDate.getDay(); // 0 = Dimanche → on le remap à 6
+      const index = day === 0 ? 6 : day - 1; // 0 = Lundi
+      salesByDay[index] += sale.total;
     }
 
+    return {
+      week: { start, end },
+      days: salesByDay, // Exemple : [12000, 18000, 8000, 22000, 0, 0, 0]
+    };
+  }
 
+  async getMonthlyRevenueSummary(companyId: string) {
+    const now = new Date();
+    const startMonth = new Date(now.getFullYear(), 0, 1); // Janvier
+    const endMonth = new Date(now.getFullYear(), 11, 31, 23, 59, 59); // Décembre
 
-    async getSalesByDayThisWeek(companyId: string) {
-      const timeZone = 'Africa/Dakar';
-      const now = new Date();
-      const zonedNow = toZonedTime(now, timeZone);
-
-      const start = toZonedTime(startOfWeek(zonedNow, { weekStartsOn: 1 }), timeZone); // Lundi
-      const end = toZonedTime(endOfWeek(zonedNow, { weekStartsOn: 1 }), timeZone);     // Dimanche
-
-      const sales = await this.prisma.sale.findMany({
-        where: {
-          companyId,
-          createdAt: {
-            gte: start,
-            lte: end,
-          },
+    const sales = await this.prisma.sale.findMany({
+      where: {
+        companyId,
+        createdAt: {
+          gte: startMonth,
+          lte: endMonth,
         },
-      });
+      },
+    });
 
-      const salesByDay = Array(7).fill(0); // Index 0 = Lundi, 6 = Dimanche
+    const monthly = Array(12).fill(0);
 
-      for (const sale of sales) {
-        const localDate = toZonedTime(sale.createdAt, timeZone);
-        const day = localDate.getDay(); // 0 = Dimanche → on le remap à 6
-        const index = day === 0 ? 6 : day - 1; // 0 = Lundi
-        salesByDay[index] += sale.total;
-      }
+    sales.forEach((sale) => {
+      const month = new Date(sale.createdAt).getMonth(); // 0 = Jan
+      monthly[month] += sale.total;
+    });
 
-      return {
-        week: { start, end },
-        days: salesByDay, // Exemple : [12000, 18000, 8000, 22000, 0, 0, 0]
-      };
-    }
-
-
-    async getMonthlyRevenueSummary(companyId: string) {
-      const now = new Date();
-      const startMonth = new Date(now.getFullYear(), 0, 1); // Janvier
-      const endMonth = new Date(now.getFullYear(), 11, 31, 23, 59, 59); // Décembre
-
-      const sales = await this.prisma.sale.findMany({
-        where: {
-          companyId,
-          createdAt: {
-            gte: startMonth,
-            lte: endMonth,
-          },
-        },
-      });
-
-      const monthly = Array(12).fill(0);
-
-      sales.forEach((sale) => {
-        const month = new Date(sale.createdAt).getMonth(); // 0 = Jan
-        monthly[month] += sale.total;
-      });
-
-      return { revenues: monthly };
-    }
-
-
-  
+    return { revenues: monthly };
+  }
 }

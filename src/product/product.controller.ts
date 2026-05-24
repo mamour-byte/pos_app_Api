@@ -1,12 +1,11 @@
 import {
-  NotFoundException,
   Controller,
   Get,
   Post,
   Patch,
-  Delete,
   Param,
   Body,
+  Query,
   UseGuards,
   Req,
   UsePipes,
@@ -32,7 +31,10 @@ export class ProductController {
       return await this.productService.create(companyId, data);
     } catch (err) {
       console.error('Erreur lors de la création du produit:', err);
-      throw new HttpException('Erreur lors de la création du produit', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la création du produit',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
@@ -48,27 +50,29 @@ export class ProductController {
   }
   @Get('count')
   async getProductCount(@Req() req) {
-    return { total: await this.productService.getProductCount(req.user.companyId) };
+    return {
+      total: await this.productService.getProductCount(req.user.companyId),
+    };
   }
-
 
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.productService.findOne(id);
   }
 
-
   @Patch(':id')
-  async update(@Req() req, @Param('id') id: string, @Body() data: UpdateProductDto) {
+  async update(
+    @Req() req,
+    @Param('id') id: string,
+    @Body() data: UpdateProductDto,
+  ) {
     const companyId = req.user.companyId;
     return this.productService.update(id, data, companyId);
   }
 
   @Patch(':id/archive')
-    async archive(@Req() req, @Param('id') id: string) {
-      const companyId = req.user.companyId;
-      return this.productService.archive(id, companyId);
-    }
-
-
+  async archive(@Req() req, @Param('id') id: string) {
+    const companyId = req.user.companyId;
+    return this.productService.archive(id, companyId);
+  }
 }

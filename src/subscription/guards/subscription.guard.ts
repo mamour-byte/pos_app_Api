@@ -14,10 +14,14 @@ export class SubscriptionGuard implements CanActivate {
     const req = context.switchToHttp().getRequest();
     const user = req.user;
 
-    const status = await this.subscriptionService.checkSubscriptionStatus(user.id);
+    const status = await this.subscriptionService.checkSubscriptionStatus(
+      user.userId,
+    );
 
     if (!status.isActive) {
-      throw new ForbiddenException('Votre abonnement est expiré ou inexistant.');
+      throw new ForbiddenException(
+        'Votre abonnement est expiré ou inexistant.',
+      );
     }
 
     return true;

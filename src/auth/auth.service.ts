@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException, NotFoundException , BadRequestException} from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { UsersService } from '../user/user.service';
 import * as bcrypt from 'bcrypt';
@@ -9,8 +14,6 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { Decimal } from '@prisma/client/runtime/library';
 
-
-
 @Injectable()
 export class AuthService {
   constructor(
@@ -18,7 +21,6 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
     private readonly emailService: EmailService,
-    
   ) {}
 
   getPlanAmount(plan: 'monthly' | 'quarterly' | 'yearly'): number {
@@ -37,22 +39,26 @@ export class AuthService {
   // Connexion
   async login(data: LoginDto) {
     const user = await this.usersService.findByEmail(data.email);
-    const isPasswordValid = user && await bcrypt.compare(data.password, user.password);
+    const isPasswordValid =
+      user && (await bcrypt.compare(data.password, user.password));
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('Identifiants invalides');
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { password: _pwd, ...userWithoutPassword } = user;
 
     const payload = {
       sub: user.id,
       email: user.email,
-      companyId: user.companyId, 
+      companyId: user.companyId,
+      role: user.role,
     };
 
     return {
       access_token: this.jwtService.sign(payload),
-      user,
+      user: userWithoutPassword,
     };
   }
 
@@ -81,7 +87,7 @@ export class AuthService {
             email: data.email,
             name: data.name,
             password: hashedPassword,
-            role: 'user',
+            role: 'admin',
           },
         },
       },
@@ -129,6 +135,7 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       companyId: user.companyId,
+      role: user.role,
     };
 
     return {
@@ -136,8 +143,6 @@ export class AuthService {
       user,
     };
   }
-
-
 
   // Mise à jour des infos utilisateur
   async updateUser(userId: string, data: UpdateUserDto) {
@@ -157,5 +162,4 @@ export class AuthService {
   async getProfile(userId: string) {
     return this.usersService.findById(userId);
   }
-
 }

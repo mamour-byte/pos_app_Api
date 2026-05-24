@@ -51,7 +51,6 @@ export class SaleController {
     return this.saleService.findAll(companyId);
   }
 
-
   /**
    * Obtenir le total des ventes du jour
    */
@@ -70,24 +69,21 @@ export class SaleController {
    * Obtenir le total des ventes du mois
    */
   @Get('monthly-total')
-    async getMonthlyTotal(@Req() req) {
-      const companyId = req.user.companyId;
-      return this.saleService.getMonthlyTotal(companyId);
-    }
+  async getMonthlyTotal(@Req() req) {
+    const companyId = req.user.companyId;
+    return this.saleService.getMonthlyTotal(companyId);
+  }
 
-   
   @Get('weekly-summary')
-    async getWeeklySummary(@Req() req) {
-      const companyId = req.user.companyId;
-      return this.saleService.getSalesByDayThisWeek(companyId);
-    }
-
+  async getWeeklySummary(@Req() req) {
+    const companyId = req.user.companyId;
+    return this.saleService.getSalesByDayThisWeek(companyId);
+  }
 
   @Get('monthly-revenue-summary')
-    async getMonthlyRevenueSummary(@Req() req) {
-      return this.saleService.getMonthlyRevenueSummary(req.user.companyId);
-    }
-
+  async getMonthlyRevenueSummary(@Req() req) {
+    return this.saleService.getMonthlyRevenueSummary(req.user.companyId);
+  }
 
   /**
    * Récupérer une vente précise (appartient à l’entreprise)
@@ -105,10 +101,4 @@ export class SaleController {
 
     return sale;
   }
-
-
-  
-
-  
-
 }

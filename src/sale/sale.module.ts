@@ -6,6 +6,6 @@ import { SubscriptionModule } from '../subscription/subscription.module';
 @Module({
   controllers: [SaleController],
   providers: [SaleService],
-  imports: [ SubscriptionModule],
+  imports: [SubscriptionModule],
 })
 export class SaleModule {}

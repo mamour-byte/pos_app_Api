@@ -12,5 +12,3 @@ export class CreateProductDto {
   @IsNumber()
   stock: number;
 }
-
-

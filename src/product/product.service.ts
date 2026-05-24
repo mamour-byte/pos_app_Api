@@ -101,9 +101,9 @@ export class ProductService {
     });
   }
 
-  async findOne(id: string) {
-    const product = await this.prisma.product.findUnique({
-      where: { id },
+  async findOne(id: string, companyId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id, companyId },
     });
     if (!product) throw new NotFoundException('Produit non trouvé');
     return product;

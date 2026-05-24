@@ -56,8 +56,8 @@ export class ProductController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.productService.findOne(id);
+  async findOne(@Req() req, @Param('id') id: string) {
+    return this.productService.findOne(id, req.user.companyId);
   }
 
   @Patch(':id')

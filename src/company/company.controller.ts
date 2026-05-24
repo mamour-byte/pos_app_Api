@@ -21,13 +21,17 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 export class CompanyController {
   constructor(private readonly companyService: CompanyService) {}
 
+  @UseGuards(AuthGuard('jwt'))
   @Post()
   async create(@Body() data: CreateCompanyDto) {
     try {
       return await this.companyService.create(data);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la création', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la création',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
@@ -38,7 +42,10 @@ export class CompanyController {
       return await this.companyService.updateByUserId(user.userId, data);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la mise à jour', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la mise à jour',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
@@ -49,7 +56,10 @@ export class CompanyController {
       return await this.companyService.findByUserId(user.userId);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la récupération', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la récupération',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 }

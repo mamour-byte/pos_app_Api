@@ -4,8 +4,8 @@ import { PaymentController } from './payment.controller';
 import { WaveService } from './wave.service';
 
 @Module({
-  providers: [PaymentService , WaveService],
-  controllers: [PaymentController ],
-  exports: [PaymentService , WaveService],
+  providers: [PaymentService, WaveService],
+  controllers: [PaymentController],
+  exports: [PaymentService, WaveService],
 })
 export class PaymentModule {}

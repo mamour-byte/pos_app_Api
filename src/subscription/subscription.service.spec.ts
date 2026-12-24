@@ -1,12 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { SubscriptionService } from './subscription.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../redis/redis.service';
+import { WaveService } from '../payment/wave.service';
 
 describe('SubscriptionService', () => {
   let service: SubscriptionService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SubscriptionService],
+      providers: [
+        SubscriptionService,
+        { provide: PrismaService, useValue: {} },
+        { provide: WaveService, useValue: {} },
+        { provide: RedisService, useValue: {} },
+      ],
     }).compile();
 
     service = module.get<SubscriptionService>(SubscriptionService);

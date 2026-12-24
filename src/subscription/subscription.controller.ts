@@ -1,46 +1,76 @@
 import {
-  Controller,
-  Post,
-  UseGuards,
-  Req,
-  Get,
-  Body,
-  BadRequestException,
-  HttpCode,
-  Patch,
-  Param,
+  BadRequestException, Body, Controller, Get,
+  Headers, HttpCode, Post, Req, UseGuards,
 } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { Request } from 'express';
+import { Public } from '../auth/decorators/public.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
 import { SubscriptionService } from './subscription.service';
-import { AuthGuard } from '@nestjs/passport';
+import {
+  PURCHASABLE_PLANS,
+  getSubscriptionPlanAmount,
+  getSubscriptionPlanLimits,
+  getSubscriptionPlanDisplayName,
+} from './subscription-plan.config';
 
-type PlanType = 'monthly' | 'quarterly' | 'yearly';
+type PlanType = 'solo_monthly' | 'solo_yearly' | 'business_monthly' | 'business_quarterly' | 'business_yearly';
 type PaymentMethod = 'wave' | 'orange_money';
 type SubscriptionStatus = 'active' | 'expired' | 'suspended' | 'cancelled';
 
+type AuthenticatedRequest = Request & {
+  rawBody?: Buffer;
+  user: {
+    userId: string;
+    companyId: string;
+    role?: string;
+  };
+};
+
+@ApiTags('subscription')
+@ApiBearerAuth('JWT')
 @Controller('subscription')
-@UseGuards(AuthGuard('jwt'))
 export class SubscriptionController {
   constructor(private readonly subscriptionService: SubscriptionService) {}
 
-  // ✅ Vérifier le statut actuel
-  @Get('status')
-  async checkStatus(@Req() req) {
-    return await this.subscriptionService.checkSubscriptionStatus(req.user.id);
+  @ApiOperation({ summary: 'Liste des plans disponibles (public)' })
+  @Public()
+  @Get('plans')
+  getPlans() {
+    return PURCHASABLE_PLANS.map((plan) => ({
+      plan,
+      displayName: getSubscriptionPlanDisplayName(plan),
+      amount: getSubscriptionPlanAmount(plan),
+      limits: getSubscriptionPlanLimits(plan),
+    }));
   }
 
-  // ✅ S’abonner ou renouveler
+  @ApiOperation({ summary: 'Statut de l\'abonnement' })
+  @Get('status')
+  async checkStatus(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.checkSubscriptionStatus(req.user.companyId);
+  }
+
+  @ApiOperation({ summary: 'Souscrire / renouveler un abonnement' })
   @Post('subscribe')
-  async subscribe(@Req() req, @Body() body: {
-    planType: string;
-    paymentMethod: string;
-    phoneNumber: string;
-  }) {
+  async subscribe(
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: {
+      planType: string;
+      paymentMethod: string;
+      phoneNumber: string;
+    },
+  ) {
     const { planType, paymentMethod, phoneNumber } = body;
+
     if (!planType || !paymentMethod || !phoneNumber) {
-      throw new BadRequestException('planType, paymentMethod et phoneNumber sont requis');
+      throw new BadRequestException(
+        'planType, paymentMethod et phoneNumber sont requis',
+      );
     }
 
-    const validPlans: PlanType[] = ['monthly', 'quarterly', 'yearly'];
+    const validPlans: PlanType[] = ['solo_monthly', 'solo_yearly', 'business_monthly', 'business_quarterly', 'business_yearly'];
     const validMethods: PaymentMethod[] = ['wave', 'orange_money'];
 
     if (!validPlans.includes(planType as PlanType)) {
@@ -48,76 +78,98 @@ export class SubscriptionController {
     }
 
     if (!validMethods.includes(paymentMethod as PaymentMethod)) {
-      throw new BadRequestException('Méthode de paiement invalide');
+      throw new BadRequestException('Methode de paiement invalide');
     }
 
-    // Normaliser l'ID utilisateur (plusieurs conventions possibles dans le projet)
-    const userId = req.user?.id || req.user?.userId;
-    if (!userId) throw new BadRequestException('Utilisateur non authentifié correctement');
-
     return this.subscriptionService.renewSubscription(
-      userId,
+      req.user,
       planType as PlanType,
       paymentMethod as PaymentMethod,
-      phoneNumber
+      phoneNumber,
     );
   }
 
-  // ✅ Callback de paiement Wave
+  @ApiOperation({ summary: 'Callback Wave (webhook public)' })
+  @Public()
   @Post('wave-callback')
   @HttpCode(200)
-  async handleWaveCallback(@Body() body: any) {
-    return this.subscriptionService.handleWaveCallback(body);
+  async handleWaveCallback(
+    @Req() req: Request & { rawBody?: Buffer },
+    @Body() body: any,
+    @Headers('wave-signature') waveSignature?: string,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.subscriptionService.handleWaveCallback({
+      body,
+      rawBody: req.rawBody,
+      waveSignature,
+      authorization,
+    });
   }
 
-  // ✅ Suspendre une souscription
-    @Post('suspend')
-  async suspend(@Req() req) {
+  @ApiOperation({ summary: 'Statut du dernier paiement' })
+  @Get('payment-status')
+  async checkPaymentStatus(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.getLatestPaymentStatus(req.user.companyId);
+  }
+
+  @ApiOperation({ summary: 'Suspendre l\'abonnement (admin)' })
+  @UseGuards(AdminGuard)
+  @Post('suspend')
+  async suspend(@Req() req: AuthenticatedRequest) {
     return this.subscriptionService.suspendSubscription(req.user.companyId);
   }
 
-  // ✅ Réactiver une souscription
+  @ApiOperation({ summary: 'Réactiver l\'abonnement (admin)' })
+  @UseGuards(AdminGuard)
   @Post('reactivate')
-  async reactivate(@Req() req) {
+  async reactivate(@Req() req: AuthenticatedRequest) {
     return this.subscriptionService.reactivateSubscription(req.user.companyId);
   }
 
-
-  // ✅ Historique des abonnements d’un utilisateur
+  @ApiOperation({ summary: 'Historique des abonnements' })
   @Get('history')
-  async getSubscriptionHistory(@Req() req) {
-    return this.subscriptionService.getSubscriptionHistory(req.user.userId);
+  async getSubscriptionHistory(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.getSubscriptionHistory(req.user.companyId);
   }
 
-  // ✅ Statistiques sur les abonnements d’une entreprise
+  @ApiOperation({ summary: 'Statistiques abonnements (admin)' })
+  @UseGuards(AdminGuard)
   @Get('stats')
-  async getSubscriptionStats(@Req() req) {
+  async getSubscriptionStats(@Req() req: AuthenticatedRequest) {
     return this.subscriptionService.getSubscriptionStats(req.user.companyId);
   }
 
-  // ✅ Mettre à jour manuellement le statut
+  @ApiOperation({ summary: 'Mettre à jour le statut d\'un abonnement (admin)' })
+  @UseGuards(AdminGuard)
   @Post('update-status')
-  async updateStatus(@Body() body: {
-    subscriptionId: string;
-    newStatus: SubscriptionStatus;
-  }) {
+  async updateStatus(
+    @Req() req: AuthenticatedRequest,
+    @Body()
+    body: {
+      subscriptionId: string;
+      newStatus: SubscriptionStatus;
+    },
+  ) {
     const { subscriptionId, newStatus } = body;
 
     if (!subscriptionId || !newStatus) {
       throw new BadRequestException('subscriptionId et newStatus sont requis');
     }
 
-    return this.subscriptionService.updateSubscriptionStatus(subscriptionId, newStatus);
+    return this.subscriptionService.updateSubscriptionStatus(
+      subscriptionId,
+      newStatus,
+      req.user.companyId,
+    );
   }
 
-  // ✅ Cron job (ou manuel) pour expirer les abonnements dépassés
+  @ApiOperation({ summary: 'Expirer les abonnements dépassés (admin)' })
+  @UseGuards(AdminGuard)
   @Post('expire-outdated')
-  async checkAndExpireSubscriptions() {
-    return this.subscriptionService.checkAndExpireSubscriptions();
+  async checkAndExpireSubscriptions(@Req() req: AuthenticatedRequest) {
+    return this.subscriptionService.checkAndExpireSubscriptions(
+      req.user.companyId,
+    );
   }
-
-  // @Post('check-expired')
-  // async triggerExpirationCheck() {
-  //   return this.subscriptionService.checkAndExpireSubscriptions();
-  // }
 }

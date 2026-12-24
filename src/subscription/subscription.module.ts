@@ -7,7 +7,7 @@ import { SubscriptionGuard } from './guards/subscription.guard';
 @Module({
   imports: [PaymentModule],
   controllers: [SubscriptionController],
-  providers: [SubscriptionService , SubscriptionGuard],
+  providers: [SubscriptionService, SubscriptionGuard],
   exports: [SubscriptionService, SubscriptionGuard],
 })
 export class SubscriptionModule {}

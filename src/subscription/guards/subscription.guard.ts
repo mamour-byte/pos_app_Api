@@ -15,7 +15,7 @@ export class SubscriptionGuard implements CanActivate {
     const user = req.user;
 
     const status = await this.subscriptionService.checkSubscriptionStatus(
-      user.userId,
+      user.companyId,
     );
 
     if (!status.isActive) {

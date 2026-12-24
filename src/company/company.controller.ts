@@ -1,36 +1,38 @@
 import {
-  Controller,
-  Get,
-  UseGuards,
-  UsePipes,
-  ValidationPipe,
-  Post,
-  Patch,
-  Body,
-  HttpException,
-  HttpStatus,
+  Body, Controller, Get, HttpException, HttpStatus,
+  Patch, Post, UseGuards, UsePipes, ValidationPipe,
 } from '@nestjs/common';
-import { CompanyService } from './company.service';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { AdminGuard } from '../auth/guards/admin.guard';
+import { CompanyService } from './company.service';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
 
+@ApiTags('company')
+@ApiBearerAuth('JWT')
 @UsePipes(new ValidationPipe({ whitelist: true }))
 @Controller('company')
 export class CompanyController {
   constructor(private readonly companyService: CompanyService) {}
 
+  @ApiOperation({ summary: 'Créer une entreprise (super-admin)' })
+  @UseGuards(AuthGuard('jwt'), AdminGuard)
   @Post()
   async create(@Body() data: CreateCompanyDto) {
     try {
       return await this.companyService.create(data);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la création', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la creation',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
+  @ApiOperation({ summary: 'Modifier mon entreprise' })
   @UseGuards(AuthGuard('jwt'))
   @Patch('me')
   async updateCompany(@CurrentUser() user, @Body() data: UpdateCompanyDto) {
@@ -38,10 +40,14 @@ export class CompanyController {
       return await this.companyService.updateByUserId(user.userId, data);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la mise à jour', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la mise a jour',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 
+  @ApiOperation({ summary: 'Informations de mon entreprise' })
   @UseGuards(AuthGuard('jwt'))
   @Get('me')
   async getCompanyForUser(@CurrentUser() user) {
@@ -49,7 +55,10 @@ export class CompanyController {
       return await this.companyService.findByUserId(user.userId);
     } catch (err) {
       console.error(err);
-      throw new HttpException('Erreur lors de la récupération', HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'Erreur lors de la recuperation',
+        HttpStatus.BAD_REQUEST,
+      );
     }
   }
 }

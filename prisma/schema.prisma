@@ -3,8 +3,14 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql" 
+  provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  manager
+  cashier
 }
 
 model Company {
@@ -15,81 +21,305 @@ model Company {
   email         String?
   users         User[]
   products      Product[]
+  categories    ProductCategory[]
   sales         Sale[]
-  subscriptions Subscription[] // Ajouté pour la relation Subscription
-  // acceptedTerms Boolean?
+  subscriptions Subscription[]
+  branches      Branch[]
+  creditNotes   CreditNote[]
   createdAt     DateTime       @default(now())
 }
 
 model User {
-  id         String   @id @default(uuid())
-  name       String
-  email      String   @unique
-  password   String
-  role       String   // 'admin' ou 'user'
-  companyId  String
-  company     Company?      @relation(fields: [companyId], references: [id])
-  updated_at DateTime @updatedAt
-  created_at  DateTime @default(now())
-  remember_token String?
-  Subscription Subscription[]
+  id                  String           @id @default(uuid())
+  name                String
+  email               String?          @unique
+  phoneNumber         String?          @unique
+  password            String?
+  pinHash             String?
+  phoneVerifiedAt     DateTime?
+  biometricEnabled    Boolean          @default(false)
+  role                Role             @default(cashier)
+  companyId           String
+  company             Company?         @relation(fields: [companyId], references: [id])
+  branchId            String?
+  branch              Branch?          @relation(fields: [branchId], references: [id])
+  permissions         UserPermission[]
+  loginAttempts       Int              @default(0)
+  lastLoginAttempt    DateTime?
+  lastLoginAt         DateTime?
+  lastPasswordChange  DateTime?
+  isLocked            Boolean          @default(false)
+  lockExpiresAt       DateTime?
+  passwordResetToken  String?
+  passwordResetExpires DateTime?
+  twoFactorEnabled    Boolean          @default(false)
+  twoFactorSecret     String?
+  updated_at          DateTime         @updatedAt
+  created_at          DateTime         @default(now())
+  remember_token      String?
+  refreshTokens       RefreshToken[]
+  Subscription        Subscription[]
+  cashSessions        CashSession[]
+  sales               Sale[]
+  creditNotes         CreditNote[]
+}
+
+// Permissions granulaires — chaque entrée override le défaut du rôle
+model UserPermission {
+  id         String  @id @default(uuid())
+  userId     String
+  user       User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission String  // ex: "sales.create", "reports.view", "products.manage"
+  granted    Boolean @default(true)
+
+  @@unique([userId, permission])
+  @@index([userId])
+}
+
+model PhoneOtp {
+  id          String    @id @default(uuid())
+  phoneNumber String
+  codeHash    String
+  purpose     String
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([phoneNumber, purpose])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  deviceId  String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  @@index([userId])
+  @@index([deviceId])
+}
+
+model ProductCategory {
+  id        String    @id @default(uuid())
+  name      String
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id])
+  products  Product[]
+  createdAt DateTime  @default(now())
+
+  @@unique([name, companyId])
+  @@index([companyId])
 }
 
 model Product {
-  id         String   @id @default(uuid())
-  name       String
-  price      Float
-  stock      Int
-  isActive   Boolean  @default(true)
-  companyId  String
-  company    Company  @relation(fields: [companyId], references: [id])
-  saleItems  SaleItem[] // Ajouté pour la relation SaleItem
-  createdAt  DateTime @default(now())
+  id          String           @id @default(uuid())
+  name        String
+  price       Float
+  costPrice   Float?           // prix d'achat — pour calcul de marge
+  sku         String?
+  barcode     String?
+  isActive    Boolean          @default(true)
+  trackStock  Boolean          @default(false)
+  companyId   String
+  company     Company          @relation(fields: [companyId], references: [id])
+  categoryId  String?
+  category    ProductCategory? @relation(fields: [categoryId], references: [id])
+  saleItems   SaleItem[]
+  stocks      ProductStock[]
+  movements   StockMovement[]
+  creditNoteItems CreditNoteItem[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([companyId, isActive])
+  @@index([companyId, trackStock])
+  @@index([companyId, categoryId])
+}
+
+model ProductStock {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  stock     Int      @default(0)
+
+  @@unique([productId, branchId])
+}
+
+model StockMovement {
+  id          String   @id @default(uuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  quantity    Int      // Positif pour entrée, négatif pour sortie
+  type        String   // RESTOCK, SALE, RETURN, ADJUSTMENT, LOSS, TRANSFER
+  description String?
+  saleId      String?
+  sale        Sale?    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@index([productId, branchId, createdAt])
+  @@index([branchId, createdAt])
 }
 
 model Sale {
-  id         String   @id @default(uuid())
-  total      Float
-  products   SaleItem[]
-  companyId  String
-  company    Company  @relation(fields: [companyId], references: [id])
-  createdAt  DateTime @default(now())
+  id              String          @id @default(uuid())
+  total           Float
+  products        SaleItem[]
+  companyId       String
+  company         Company         @relation(fields: [companyId], references: [id])
+  branchId        String?
+  branch          Branch?         @relation(fields: [branchId], references: [id])
+  cashierId       String?
+  cashier         User?           @relation(fields: [cashierId], references: [id])
+  sessionId       String?
+  session         CashSession?    @relation(fields: [sessionId], references: [id])
+  paymentMethod   String          @default("CASH")
+  paymentReference String?
+  offlineId       String?         @unique
+  stockMovements  StockMovement[]
+  creditNote      CreditNote?     // avoir généré depuis cette vente
+  creditNoteId    String?         @unique // avoir utilisé pour payer cette vente
+  usedCreditNote  CreditNote?     @relation("CreditNoteUsedOnSale", fields: [creditNoteId], references: [id])
+  createdAt       DateTime        @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([cashierId, createdAt])
+  @@index([sessionId])
+}
+
+model CreditNote {
+  id              String           @id @default(uuid())
+  number          String           @unique // ex: AV-2026-0001
+  originalSaleId  String           @unique
+  originalSale    Sale             @relation(fields: [originalSaleId], references: [id])
+  companyId       String
+  company         Company          @relation(fields: [companyId], references: [id])
+  branchId        String
+  branch          Branch           @relation(fields: [branchId], references: [id])
+  issuedById      String
+  issuedBy        User             @relation(fields: [issuedById], references: [id])
+  reason          String
+  totalAmount     Float
+  remainingAmount Float            // décrémenté quand utilisé sur une nouvelle vente
+  status          CreditNoteStatus @default(OPEN)
+  items           CreditNoteItem[]
+  usedOnSale      Sale?            @relation("CreditNoteUsedOnSale")
+  createdAt       DateTime         @default(now())
+
+  @@index([companyId])
+  @@index([companyId, status])
+}
+
+model CreditNoteItem {
+  id           String     @id @default(uuid())
+  creditNoteId String
+  creditNote   CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id])
+  quantity     Int
+  unitPrice    Float
+  totalPrice   Float
+}
+
+enum CreditNoteStatus {
+  OPEN      // disponible pour utilisation
+  USED      // totalement consommé
+  CANCELLED // annulé manuellement
 }
 
 model SaleItem {
-  id        String  @id @default(uuid())
+  id        String   @id @default(uuid())
   saleId    String
   productId String
   quantity  Int
   price     Float
 
-  sale      Sale    @relation(fields: [saleId], references: [id])
-  product   Product @relation(fields: [productId], references: [id])
+  sale      Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+}
+
+model Branch {
+  id             String          @id @default(uuid())
+  name           String
+  address        String?
+  phone          String?
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id])
+  users          User[]
+  sales          Sale[]
+  stocks         ProductStock[]
+  cashSessions   CashSession[]
+  stockMovements StockMovement[]
+  creditNotes    CreditNote[]
+  createdAt      DateTime        @default(now())
+
+  @@index([companyId])
+}
+
+model CashSession {
+  id             String            @id @default(uuid())
+  cashierId      String
+  cashier        User              @relation(fields: [cashierId], references: [id])
+  branchId       String
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  status         String            @default("OPEN") // OPEN, CLOSED
+  openingBalance Float
+  closingBalance Float?
+  expectedBalance Float?
+  openedAt       DateTime          @default(now())
+  closedAt       DateTime?
+  sales          Sale[]
+  transactions   CashTransaction[]
+
+  @@index([cashierId, status])
+  @@index([branchId, openedAt])
+}
+
+model CashTransaction {
+  id        String      @id @default(uuid())
+  sessionId String
+  session   CashSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  amount    Float
+  type      String      // IN, OUT
+  reason    String
+  createdAt DateTime    @default(now())
 }
 
 model Subscription {
-  id              String    @id @default(uuid())
+  id              String             @id @default(uuid())
   userId          String
-  user            User      @relation(fields: [userId], references: [id])
+  user            User               @relation(fields: [userId], references: [id])
   companyId       String
-  company         Company   @relation(fields: [companyId], references: [id])
+  company         Company            @relation(fields: [companyId], references: [id])
   plan            SubscriptionPlan
-  amount          Decimal   @db.Decimal(10, 2)
+  amount          Decimal            @db.Decimal(10, 2)
   startDate       DateTime
   endDate         DateTime
   status          SubscriptionStatus
-  gracePeriodDays Int       @default(0)
+  gracePeriodDays Int                @default(0)
   payments        Payment[]
 
-  // Un utilisateur ne peut avoir qu'une seule souscription active ou suspendue à la fois
-  @@unique([userId, status], name: "unique_active_subscription", map: "subscription_user_active_unique")
+  @@index([userId, status])
   @@index([companyId, status])
+  @@index([companyId, endDate])
 }
 
 enum SubscriptionPlan {
-  monthly
-  quarterly
-  yearly
+  trial
+  solo_monthly
+  solo_yearly
+  business_monthly
+  business_quarterly
+  business_yearly
 }
 
 enum SubscriptionStatus {
@@ -100,15 +330,18 @@ enum SubscriptionStatus {
 }
 
 model Payment {
-  id                  String    @id @default(uuid())
-  subscriptionId      String
-  subscription        Subscription @relation(fields: [subscriptionId], references: [id])
-  paymentMethod       PaymentMethod
-  phoneNumber         String
-  amount              Decimal   @db.Decimal(10, 2)
-  status              PaymentStatus
-  transactionReference String? 
-  createdAt           DateTime  @default(now())
+  id                   String        @id @default(uuid())
+  subscriptionId       String
+  subscription         Subscription  @relation(fields: [subscriptionId], references: [id])
+  paymentMethod        PaymentMethod
+  phoneNumber          String
+  amount               Decimal       @db.Decimal(10, 2)
+  status               PaymentStatus
+  transactionReference String?
+  createdAt            DateTime      @default(now())
+
+  @@index([subscriptionId, status, createdAt])
+  @@index([transactionReference])
 }
 
 enum PaymentMethod {
@@ -125,69 +358,16 @@ enum PaymentStatus {
   cancelled
 }
 
-// Tables Laravel existantes dans la DB
-model migrations {
-  id        Int      @id @default(autoincrement())
-  migration String
-  batch     Int
+model AdminUser {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  password  String
+  role      AdminRole @default(support)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 }
 
-model cache {
-  key        String   @id
-  value      String
-  expiration Int
+enum AdminRole {
+  superadmin
+  support
 }
-
-model cache_locks {
-  key       String   @id
-  owner     String
-  expiration Int
-}
-
-model failed_jobs {
-  id         BigInt    @id @default(autoincrement())
-  uuid       String    @unique
-  connection String
-  queue      String
-  payload    String
-  exception  String
-  failed_at  DateTime  @default(now())
-}
-
-model jobs {
-  id           BigInt    @id @default(autoincrement())
-  queue        String
-  payload      String
-  attempts     Int
-  reserved_at  Int?
-  available_at Int
-  created_at   Int
-  
-  @@index([queue])
-}
-
-model job_batches {
-  id             String    @id
-  name           String
-  total_jobs     Int
-  pending_jobs   Int
-  failed_jobs    Int
-  failed_job_ids String
-  options        String?
-  cancelled_at   DateTime?
-  created_at     DateTime
-  finished_at    DateTime?
-}
-
-model sessions {
-  id            String   @id
-  user_id       String?
-  ip_address    String?
-  user_agent    String?
-  payload       String
-  last_activity Int
-
-  @@index([last_activity])
-}
-
-
